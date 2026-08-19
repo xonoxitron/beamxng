@@ -1,0 +1,21 @@
+# Rust
+# Cargo.lock is intentionally tracked: beamxng is a binary application,
+# not a library, so the lockfile is committed for reproducible builds.
+/target/
+**/*.rs.bk
+*.pdb
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Env
+.env
+.env.local
+
+# Local benchmark output
+benchmarks/benchmark-results/
