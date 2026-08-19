@@ -61,11 +61,12 @@ async fn main() -> Result<()> {
 
     let manager_clone = manager.clone();
     let health_interval = config.health_check_interval;
+    let health_timeout = config.health_check_timeout;
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(health_interval);
         loop {
             interval.tick().await;
-            manager_clone.health_check().await;
+            manager_clone.health_check(health_timeout).await;
         }
     });
 

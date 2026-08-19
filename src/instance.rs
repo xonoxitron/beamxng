@@ -158,7 +158,7 @@ impl InstanceManager {
         }
     }
 
-    pub async fn health_check(&self) {
+    pub async fn health_check(&self, timeout: Duration) {
         let instances: Vec<Instance> = {
             let guard = self.instances.read().await;
             guard.clone()
@@ -168,7 +168,7 @@ impl InstanceManager {
             let url = format!("{}/search?q=test&format=json", instance.url);
             let start = Instant::now();
 
-            match tokio::time::timeout(Duration::from_secs(5), self.client.get(&url).send()).await {
+            match tokio::time::timeout(timeout, self.client.get(&url).send()).await {
                 Ok(Ok(response)) if response.status().is_success() => {
                     let elapsed = start.elapsed();
                     self.mark_instance_result(&instance.url, true, Some(elapsed))
