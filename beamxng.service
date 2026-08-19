@@ -1,0 +1,27 @@
+[Unit]
+Description=BeamXNG - Ultra-lightweight SearXNG Gateway
+After=network.target
+Documentation=https://github.com/xonoxitron/beamxng
+
+[Service]
+Type=simple
+User=beamxng
+Group=beamxng
+ExecStart=/usr/local/bin/beamxng
+Restart=on-failure
+RestartSec=5s
+
+# Environment configuration
+Environment="BEAMXNG_ADDR=127.0.0.1"
+Environment="BEAMXNG_PORT=8080"
+Environment="BEAMXNG_STRATEGY=latency"
+
+# Security hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/log/beamxng
+
+[Install]
+WantedBy=multi-user.target
