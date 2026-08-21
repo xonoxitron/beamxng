@@ -1,7 +1,11 @@
 # Rust
-# Cargo.lock is intentionally tracked: beamxng is a binary application,
-# not a library, so the lockfile is committed for reproducible builds.
+# Cargo.lock is intentionally NOT tracked here. This project is pinned to
+# "latest compatible" majors on purpose (see Cargo.toml), so every build -
+# local or CI - resolves against current crates.io rather than a frozen
+# snapshot. Run `cargo build` once and commit the resulting Cargo.lock
+# yourself if you want reproducible builds pinned to a specific point in time.
 /target/
+Cargo.lock
 **/*.rs.bk
 *.pdb
 

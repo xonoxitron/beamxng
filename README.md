@@ -7,7 +7,7 @@ Stop running heavy SearXNG containers. BeamXNG is a zero-dependency Rust gateway
 Perfect for: **Ollama · LM Studio · Open WebUI · MCP Servers · Any LLM Stack**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Rust](https://img.shields.io/badge/rust-1.75+-orange.svg)](https://www.rust-lang.org)
+[![Rust](https://img.shields.io/badge/rust-stable-orange.svg)](https://www.rust-lang.org)
 [![CI](https://github.com/xonoxitron/beamxng/actions/workflows/ci.yml/badge.svg)](https://github.com/xonoxitron/beamxng/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/xonoxitron/beamxng?display_name=tag)](https://github.com/xonoxitron/beamxng/releases)
 
@@ -35,7 +35,7 @@ chmod +x beamxng
 ./beamxng
 ```
 
-Prebuilt archives are published for Linux (x86_64, aarch64), macOS (x86_64, Apple Silicon) and Windows (x86_64) on every tagged release.
+Prebuilt archives are published for Linux (x86_64), macOS (x86_64, Apple Silicon) and Windows (x86_64) on every tagged release.
 
 ### Build from Source
 

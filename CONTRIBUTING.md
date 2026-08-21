@@ -20,7 +20,7 @@ Be respectful, inclusive, and constructive. We're building something awesome tog
 ## Development Setup
 
 ### Prerequisites
-- Rust 1.75+ (install from https://rustup.rs)
+- Latest stable Rust (install from https://rustup.rs)
 - Git
 
 ### Build

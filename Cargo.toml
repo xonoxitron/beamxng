@@ -2,7 +2,6 @@
 name = "beamxng"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.75"
 authors = ["xonoxitron"]
 description = "🛸 Ultra-lightweight Rust gateway for SearXNG public instances"
 readme = "README.md"
@@ -12,16 +11,16 @@ keywords = ["searxng", "mcp", "llm", "search", "proxy"]
 categories = ["web-programming", "network-programming"]
 
 [dependencies]
-tokio = { version = "1.35", features = ["full"] }
-axum = "0.6"
-reqwest = { version = "0.11.20", default-features = false, features = ["rustls-tls", "json"] }
-serde = { version = "1.0.193", features = ["derive"] }
-tower-http = { version = "0.4", features = ["cors"] }
+tokio = { version = "1", features = ["full"] }
+axum = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+serde = { version = "1", features = ["derive"] }
+tower-http = { version = "0.6", features = ["cors"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-anyhow = "1.0.75"
-rand = "0.8"
-urlencoding = "2.1"
+anyhow = "1"
+rand = "0.9"
+urlencoding = "2"
 
 [profile.release]
 opt-level = 3

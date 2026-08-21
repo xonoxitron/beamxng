@@ -127,7 +127,7 @@ impl InstanceManager {
                 .cloned(),
             crate::config::LoadBalancingStrategy::Random => {
                 use rand::Rng;
-                let idx = rand::thread_rng().gen_range(0..healthy.len());
+                let idx = rand::rng().random_range(0..healthy.len());
                 healthy.get(idx).cloned()
             }
         }

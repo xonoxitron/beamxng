@@ -10,7 +10,7 @@ source $HOME/.cargo/env
 
 ### Verify Installation
 ```bash
-rustc --version  # Should show 1.75.0 or newer
+rustc --version  # Any current stable toolchain - this project tracks latest crates and does not pin an MSRV
 cargo --version
 ```
 
