@@ -1,0 +1,8 @@
+target/
+.git/
+.github/
+benchmarks/
+*.md
+.env
+.env.*
+Cargo.lock

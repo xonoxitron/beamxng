@@ -1,20 +1,47 @@
 #!/bin/bash
 # BeamXNG Installation Script
 
-set -e
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BINARY="$REPO_ROOT/target/release/beamxng"
+
+usage() {
+    echo "Usage: $0 [--system | --help]"
+    echo ""
+    echo "Options:"
+    echo "  (default)  Install to \$HOME/.local/bin"
+    echo "  --system   Install system-wide to /usr/local/bin (requires root/sudo)"
+    echo "  --help     Show this help message"
+}
+
+MODE="user"
+if [ "$#" -gt 1 ]; then
+    usage >&2
+    exit 1
+elif [ "$#" -eq 1 ]; then
+    case "$1" in
+        --system) MODE="system" ;;
+        -h|--help) usage; exit 0 ;;
+        *) echo "❌ Unknown option: $1" >&2; usage >&2; exit 1 ;;
+    esac
+fi
 
 echo "🛸 BeamXNG Installation"
 echo "======================="
 echo ""
 
-# Check if running as root for system-wide install
-if [ "$EUID" -ne 0 ] && [ "$1" == "--system" ]; then 
-    echo "Please run as root for system-wide installation (sudo ./install.sh --system)"
+if [ ! -f "$BINARY" ]; then
+    echo "❌ Release binary not found at $BINARY" >&2
+    echo "Build it first with: cargo build --release" >&2
     exit 1
 fi
 
-# Determine installation directory
-if [ "$1" == "--system" ]; then
+if [ "$MODE" = "system" ]; then
+    if [ "$EUID" -ne 0 ]; then
+        echo "Please run as root for system-wide installation (sudo ./install.sh --system)" >&2
+        exit 1
+    fi
     INSTALL_DIR="/usr/local/bin"
     echo "Installing system-wide to $INSTALL_DIR"
 else
@@ -23,10 +50,9 @@ else
     mkdir -p "$INSTALL_DIR"
 fi
 
-# Copy binary
 echo "Copying beamxng binary..."
-cp target/release/beamxng "$INSTALL_DIR/"
-chmod +x "$INSTALL_DIR/beamxng"
+cp "$BINARY" "$INSTALL_DIR/beamxng"
+chmod 755 "$INSTALL_DIR/beamxng"
 
 echo ""
 echo "✅ Installation complete!"
@@ -34,7 +60,6 @@ echo ""
 echo "Binary location: $INSTALL_DIR/beamxng"
 echo ""
 
-# Check if directory is in PATH
 if [[ ":$PATH:" != *":$INSTALL_DIR:"* ]]; then
     echo "⚠️  Warning: $INSTALL_DIR is not in your PATH"
     echo ""

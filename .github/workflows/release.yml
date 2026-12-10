@@ -9,8 +9,33 @@ permissions:
   contents: write
 
 jobs:
+  verify:
+    name: Verify Tag & Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Verify git tag matches Cargo.toml version
+        shell: bash
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          CARGO_VER="$(awk -F '"' '/^version = / {print $2; exit}' Cargo.toml)"
+          echo "Tag version: $TAG_VER | Cargo.toml version: $CARGO_VER"
+          if [ "$TAG_VER" != "$CARGO_VER" ]; then
+            echo "Mismatch between git tag ($TAG_VER) and Cargo.toml ($CARGO_VER)" >&2
+            exit 1
+          fi
+
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --all-targets --all-features -- -D warnings
+      - run: cargo test --release
+
   build:
     name: Build (${{ matrix.target }})
+    needs: verify
     strategy:
       fail-fast: false
       matrix:
@@ -64,8 +89,11 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: List downloaded assets
-        run: ls -la dist
+      - name: Generate SHA256SUMS
+        run: |
+          cd dist
+          sha256sum beamxng-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
       - uses: softprops/action-gh-release@v3
         with:

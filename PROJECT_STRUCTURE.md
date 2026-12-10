@@ -2,271 +2,108 @@
 
 ## Overview
 
-BeamXNG is a ~2000 line Rust application organized into clean, focused modules.
+BeamXNG is a lean, high-performance Rust gateway organized as a reusable library (`src/lib.rs`) plus a thin binary entry point (`src/main.rs`), backed by 44 automated unit and integration tests.
 
 ## Directory Structure
 
 ```
 beamxng/
-├── src/                    # Source code
-│   ├── main.rs            # Entry point (115 lines)
-│   ├── config.rs          # Configuration (72 lines)
-│   ├── instance.rs        # Instance management (208 lines)
-│   └── proxy.rs           # Request handling (190 lines)
-├── Cargo.toml             # Dependencies & build config
-├── Cargo.lock             # Dependency lock file
-├── README.md              # Main documentation
-├── QUICKSTART.md          # Quick start guide
-├── BUILD.md               # Build instructions
-├── EXAMPLES.md            # Integration examples
-├── CONTRIBUTING.md        # Developer guide
-├── CHANGELOG.md           # Version history
-├── LICENSE                # MIT license
-├── .gitignore             # Git ignore rules
-├── .env.example           # Config template
-├── Dockerfile             # Container build
-├── docker-compose.yml     # Compose config
-├── beamxng.service        # Systemd service
-└── install.sh             # Install script
+├── src/
+│   ├── main.rs            # Entry point, Tokio runtime setup, background tasks, signals
+│   ├── lib.rs             # Library root, tuned reqwest client, TcpSocket & raw Hyper 1.x server
+│   ├── config.rs          # Environment variable parsing, validation & clamping
+│   ├── dns.rs             # Zero-dep caching DNS resolver & SSRF IP filter
+│   ├── instance.rs        # Lock-free ArcSwap instance pool, Peak-EWMA/P2C, circuit breaker & health checks
+│   ├── cache.rs           # 64-shard globally-bounded TTL cache & lazy singleflight coalescing
+│   └── proxy.rs           # Zero-alloc HTTP router, query canonicalizer, failover, hedging & /metrics
+├── tests/
+│   └── integration.rs     # End-to-end integration tests against real local mock HTTP servers
+├── benchmarks/
+│   ├── quick-bench.sh     # Portable Linux/macOS quick benchmark
+│   ├── full-bench.sh      # Comprehensive benchmark report generator
+│   └── README.md          # Benchmark usage guide
+├── .github/
+│   ├── workflows/ci.yml   # Format, strict Clippy, cross-OS release build & tests
+│   └── workflows/release.yml # Tag/version check, multi-target archives & SHA256SUMS
+├── Cargo.toml             # Dependencies & release optimization profile (Cargo.lock untracked)
+├── Dockerfile             # Multi-stage Debian slim container with HEALTHCHECK
+├── .dockerignore          # Minimal Docker build context
+├── docker-compose.yml     # Ready-to-run Compose stack
+├── beamxng.service        # Hardened systemd unit (DynamicUser=true)
+├── install.sh             # User / system-wide binary installer
+├── .env.example           # Documented environment variable reference
+└── *.md                   # Documentation (README, BENCHMARKS, BUILD, EXAMPLES, QUICKSTART, etc.)
 ```
 
 ## Module Architecture
 
 ```
-┌─────────────────────────────────────────────────┐
-│                    main.rs                      │
-│  - Server initialization                        │
-│  - Background task spawning                     │
-│  - Route setup                                  │
-└────────────┬────────────────────────────────────┘
-             │
-             ├──────► config.rs
-             │        - Environment parsing
-             │        - Default settings
-             │        - Load balancing strategy
-             │
-             ├──────► instance.rs
-             │        - searx.space API client
-             │        - Health checking
-             │        - Instance selection
-             │
-             └──────► proxy.rs
-                      - HTTP request handling
-                      - Retry logic
-                      - Error responses
+                         ┌────────────────────────────┐
+                         │          main.rs           │
+                         │ Tokio runtime, discovery & │
+                         │ health loops, SIGINT/TERM  │
+                         └─────────────┬──────────────┘
+                                       │
+                         ┌─────────────▼──────────────┐
+                         │           lib.rs           │
+                         │  TcpSocket(4096) + Hyper   │
+                         │  1.x serve loop & HTTP     │
+                         │  client builder            │
+                         └─────────────┬──────────────┘
+                                       │
+         ┌─────────────────────────────┼─────────────────────────────┐
+         ▼                             ▼                             ▼
+┌─────────────────┐          ┌──────────────────┐          ┌──────────────────┐
+│    config.rs    │          │     proxy.rs     │          │      dns.rs      │
+│ 18 BEAMXNG_*    │          │ /search GET/POST │          │ 5-min DNS cache  │
+│ env vars,       │          │ /health /metrics │          │ + SSRF global IP │
+│ safe clamping   │          │ /instances, CORS │          │ enforcement      │
+└─────────────────┘          └────┬────────┬────┘          └──────────────────┘
+                                  │        │
+                   ┌──────────────▼─┐    ┌─▼──────────────┐
+                   │    cache.rs    │    │  instance.rs   │
+                   │ 64-shard TTL   │    │ ArcSwap pool,  │
+                   │ + lazy single- │    │ Peak-EWMA+P2C, │
+                   │ flight coalesce│    │ circuit breaker│
+                   └────────────────┘    └────────────────┘
 ```
-
-## File Descriptions
-
-### Source Files
-
-#### `src/main.rs`
-- Application entry point
-- Tokio async runtime setup
-- Axum server configuration
-- Background task spawning:
-  - Instance refresh (every 5 minutes)
-  - Health checks (every 60 seconds)
-- Route definition (`/search`, `/health`, `/instances`)
-- ASCII banner
-
-#### `src/config.rs`
-- Configuration struct definition
-- Environment variable parsing
-- Default values
-- Load balancing strategies:
-  - RoundRobin
-  - LatencyBased
-  - Random
-
-#### `src/instance.rs`
-- `InstanceManager` struct
-- searx.space API integration
-- Instance discovery & parsing
-- Health check logic
-- Instance selection algorithms
-- Response time tracking
-- Failure counting
-
-#### `src/proxy.rs`
-- HTTP request handlers
-- Search parameter parsing
-- Instance failover logic
-- Retry with exponential backoff
-- Error response generation
-- `/health` endpoint
-- `/instances` endpoint
-
-### Configuration Files
-
-#### `Cargo.toml`
-- Project metadata
-- Dependencies:
-  - tokio (async runtime)
-  - axum (web framework)
-  - reqwest (HTTP client)
-  - serde (serialization)
-- Release optimizations:
-  - LTO enabled
-  - Strip symbols
-  - Single codegen unit
-
-#### `Cargo.lock`
-- Pinned dependency versions
-- Ensures reproducible builds
-
-### Documentation
-
-#### `README.md`
-- Project overview
-- Features list
-- Quick start
-- Configuration options
-- API reference
-- Integration examples
-
-#### `QUICKSTART.md`
-- 30-second setup guide
-- Build instructions
-- Test commands
-- Integration quick refs
-
-#### `BUILD.md`
-- Detailed build instructions
-- Platform-specific notes
-- Cross-compilation
-- Docker builds
-- Troubleshooting
-
-#### `EXAMPLES.md`
-- Ollama integration
-- LM Studio setup
-- MCP server config
-- Python examples
-- Node.js examples
-- Curl commands
-
-#### `CONTRIBUTING.md`
-- Code style guide
-- Development setup
-- Testing guidelines
-- Pull request process
-- Feature roadmap
-
-#### `CHANGELOG.md`
-- Version history
-- Feature additions
-- Bug fixes
-- Breaking changes
-
-### Deployment Files
-
-#### `Dockerfile`
-- Multi-stage build
-- Minimal runtime image
-- Non-root user
-- CA certificates
-
-#### `docker-compose.yml`
-- Service definition
-- Port mapping
-- Environment config
-- Health check
-
-#### `beamxng.service`
-- Systemd unit file
-- Auto-restart config
-- Security hardening
-- Environment variables
-
-#### `install.sh`
-- Binary installation
-- PATH detection
-- User/system install
 
 ## Key Design Patterns
 
-### Async/Await
-All I/O operations are non-blocking using Tokio:
-```rust
-async fn fetch_instances(&self) -> Result<()>
-async fn health_check(&self)
-async fn search_handler(...) -> Response
-```
+### Zero-Atomic & Zero-Allocation Hot Paths
+- **State sharing:** Production `main()` promotes `AppStateInner` to `AppState::Static(&'static AppStateInner)` (0 atomic refcount ops per request); tests use `AppState::Shared(Arc<AppStateInner>)`.
+- **Response body (`RespBody`):** Custom `hyper::body::Body` enum (`Empty | Inline([u8; 104]) | Bytes`) eliminates heap allocations on `/health`, `HEAD`, `OPTIONS`, and static error responses.
+- **Lock-free instance pool:** `ArcSwap<InstancePool>` stores `Box<[Arc<InstanceEntry>]>`, reusing surviving `Arc<InstanceEntry>` instances across 5-minute discovery refreshes so in-flight counts, latencies, and circuit breakers are never lost or torn.
+- **Cache-line isolation:** Hot selection atomics (`HotState`), cold telemetry (`ColdStats`), `GatewayMetrics` (16 per-thread shards), and `ResponseCache` (64 shards) are `#[repr(align(64))]` padded to prevent cross-core false sharing.
+- **Version-split RCU caches:** `InstancePool` separates `health_version` (bumped only on health flips) from `instances_version` (bumped on health flip or displayed ms change), updated via `ArcSwapOption::rcu` so older versions can never overwrite newer ones.
 
-### State Sharing
-Application state shared via Arc:
-```rust
-Arc<InstanceManager>  // Shared across all requests
-Arc<RwLock<Vec<Instance>>>  // Thread-safe instance list
-```
-
-### Error Handling
-Comprehensive error handling:
-```rust
-Result<T> for fallible operations
-anyhow::Error for error propagation
-Custom ErrorResponse for API
-```
-
-### Configuration
-Environment-driven config:
-```rust
-BEAMXNG_PORT=8080
-BEAMXNG_STRATEGY=latency
-```
-
-## Code Statistics
+### Data Flow (`GET`/`POST /search`)
 
 ```
-Language: Rust
-Total Lines: ~2,000
-Binary Size: 5.1 MB (release)
-Dependencies: 16 direct
-Build Time: ~90 seconds
-```
-
-## Data Flow
-
-```
-User Request
+Client Request
      │
-     ↓
-Axum Router → search_handler()
+     ▼
+Hyper 1.x → handle_request()
      │
-     ↓
-InstanceManager.select_instance()
+     ├─► Fast canonicalization (0-alloc stack array / fast path)
      │
-     ↓
-HTTP Request → SearXNG Instance
+     ├─► 64-shard ResponseCache lookup ──(HIT)──► Zero-copy Bytes response
      │
-     ↓
-Response Processing
+     ├─► Lazy Singleflight coalescing ──(Follower)──► Shared Bytes response
      │
-     ↓
-Update Instance Stats
-     │
-     ↓
-Return to User
+     └─► Detached Leader → execute_search_with_failover()
+             │
+             ├─► Lock-free select_from_pool() + ExcludedSet bitmask
+             ├─► Optional speculative hedge (BEAMXNG_HEDGE_DELAY_MS)
+             ├─► Shared HTTP/2+gzip reqwest::Client (Policy::none, CachingDnsResolver)
+             ├─► Streaming read_body_capped() + strict JSON validation
+             └─► Lock-free EWMA / circuit-breaker update → cache insert → Response
 ```
 
-## Testing Strategy
+## Code & Dependency Summary
 
-- Unit tests for instance selection
-- Integration tests for API endpoints
-- Manual testing with curl
-- Load testing with wrk
-- Memory profiling with valgrind
-
-## Future Enhancements
-
-See CONTRIBUTING.md for:
-- Metrics/monitoring
-- Advanced load balancing
-- Instance caching
-- Rate limiting
-- Web UI
-
----
-
-**Clean, maintainable, production-ready code!**
+- **Language:** Rust (edition 2021)
+- **Direct runtime dependencies:** 15 (`tokio`, `hyper`, `hyper-util`, `http`, `http-body-util`, `reqwest`, `url`, `serde`, `serde_json`, `tracing`, `tracing-subscriber`, `anyhow`, `arc-swap`, `bytes`, `itoa`; `Cargo.lock` intentionally untracked per `.gitignore`)
+- **Dev dependencies:** 1 (`futures-core` for chunked streaming integration tests)
+- **Release binary size:** ~3.6 MiB (`3,785,544` bytes, stripped, fat LTO)
+- **Automated tests:** 32 unit tests + 12 end-to-end integration tests (`cargo test --release`)

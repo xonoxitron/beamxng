@@ -10,7 +10,7 @@ source $HOME/.cargo/env
 
 ### Verify Installation
 ```bash
-rustc --version  # Any current stable toolchain - this project tracks latest crates and does not pin an MSRV
+rustc --version  # Any current stable toolchain (pure-Rust TLS via rustls — no OpenSSL needed)
 cargo --version
 ```
 
@@ -28,32 +28,21 @@ cargo build --release
 ./target/release/beamxng
 ```
 
-The release binary will be at: `target/release/beamxng` (~5MB)
+The release binary will be at: `target/release/beamxng` (~3.6 MiB).
 
 ## Build Optimization
 
-The release build is already optimized with:
-- ✅ LTO (Link Time Optimization)
-- ✅ Single codegen unit
-- ✅ Stripped symbols
-- ✅ Panic abort (smaller binary)
-- ✅ Max optimization level
-
-See `Cargo.toml` `[profile.release]` section for details.
+The release profile in `Cargo.toml` is already optimized with:
+- ✅ Fat LTO (`lto = true`)
+- ✅ Single codegen unit (`codegen-units = 1`)
+- ✅ Stripped symbols (`strip = true`)
+- ✅ Panic abort (`panic = "abort"`)
+- ✅ Max optimization level (`opt-level = 3`)
 
 ## Platform-Specific Builds
 
-### Linux
-```bash
-cargo build --release
-```
+BeamXNG uses pure-Rust TLS (`rustls` + embedded `webpki-roots`), so **no OpenSSL (`libssl-dev`) or system TLS headers are required** on Linux, macOS, or Windows:
 
-### macOS
-```bash
-cargo build --release
-```
-
-### Windows
 ```bash
 cargo build --release
 ```
@@ -63,7 +52,7 @@ cargo build --release
 # Install cross
 cargo install cross
 
-# Build for different targets
+# Build fully static Linux musl or ARM64 binaries
 cross build --release --target x86_64-unknown-linux-musl
 cross build --release --target aarch64-unknown-linux-gnu
 cross build --release --target x86_64-pc-windows-gnu
@@ -78,133 +67,79 @@ docker build -t beamxng:latest .
 
 ### Run Container
 ```bash
+# Dockerfile sets ENV BEAMXNG_ADDR=0.0.0.0 and BEAMXNG_PORT=8080 automatically
 docker run -p 8080:8080 beamxng:latest
 ```
 
 ### Docker Compose
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
 
 ## Installation
 
-### Local Installation
+### Local Installation (`~/.local/bin`)
 ```bash
-# After building
 ./install.sh
 ```
 
-### System-Wide Installation
+### System-Wide Installation (`/usr/local/bin`)
 ```bash
-# After building
 sudo ./install.sh --system
 ```
 
 ## Testing the Build
 
-### Run
 ```bash
-./target/release/beamxng
-```
+# Run unit & integration test suite
+cargo test --release
 
-### Test Endpoints
-```bash
-# Health check
+# Verify endpoints against a running binary
 curl http://localhost:8080/health
-
-# Search test
 curl "http://localhost:8080/search?q=test&format=json"
-
-# List instances
 curl http://localhost:8080/instances
+curl http://localhost:8080/metrics
 ```
 
-## Build Troubleshooting
+## Development & CI Checks
+
+```bash
+# Format check (matches CI)
+cargo fmt --all -- --check
+
+# Clippy strict lint (matches CI)
+cargo clippy --all-targets --all-features -- -D warnings
+
+# Run tests (matches CI)
+cargo test --release
+```
+
+## Troubleshooting
 
 ### Rust Version Too Old
 ```bash
 rustup update stable
 ```
 
-### Missing Dependencies (Linux)
+### Missing C Linker (Linux)
+Only a standard C toolchain (`cc`/`ld`) is needed for linking (`ring` / system libc):
 ```bash
 # Debian/Ubuntu
-sudo apt install build-essential libssl-dev pkg-config
+sudo apt install build-essential
 
 # Fedora
-sudo dnf install gcc openssl-devel
+sudo dnf install gcc
 
 # Arch
-sudo pacman -S base-devel openssl
+sudo pacman -S base-devel
 ```
-
-### Clean Build
-```bash
-cargo clean
-cargo build --release
-```
-
-## Binary Size Analysis
-
-```bash
-# Check binary size
-ls -lh target/release/beamxng
-
-# Analyze binary sections
-size target/release/beamxng
-
-# Strip additional symbols (already done in release)
-strip target/release/beamxng
-```
-
-## Performance Testing
-
-```bash
-# Run with debug logging
-RUST_LOG=debug ./target/release/beamxng
-
-# Memory profiling
-/usr/bin/time -v ./target/release/beamxng
-
-# Load testing
-wrk -t12 -c400 -d30s "http://localhost:8080/health"
-```
-
-## Development
-
-### Run tests
-```bash
-cargo test
-```
-
-### Format code
-```bash
-cargo fmt
-```
-
-### Lint
-```bash
-cargo clippy -- -D warnings
-```
-
-### Watch mode (auto-rebuild)
-```bash
-cargo install cargo-watch
-cargo watch -x run
-```
-
-## Expected Build Times
-
-- Debug build: ~60 seconds
-- Release build: ~90 seconds (with optimizations)
-- Clean build: ~120 seconds (downloads dependencies)
 
 ## Binary Characteristics
 
-- **Size**: ~5.1 MB (stripped)
-- **Runtime**: <10 MB memory
-- **Startup**: <1 second
-- **Dependencies**: None (statically linked)
+- **Size**: ~3.6 MiB (stripped, fat LTO)
+- **Idle Memory**: ~5.3 MB (custom instances) / ~7.9 MB (public discovery)
+- **Cold Startup**: ~15 ms (custom) / ~350–420 ms (with live `searx.space` fetch)
+- **Runtime dependencies**: Standard OS libc only (or fully static when compiled for `*-musl`); TLS root CAs are bundled via `webpki-roots`
 
 ---
 

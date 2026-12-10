@@ -7,6 +7,8 @@
 - [Python](#python)
 - [Node.js](#nodejs)
 - [Curl](#curl)
+- [Advanced Usage](#advanced-usage)
+- [Troubleshooting](#troubleshooting)
 
 ## Ollama + Open WebUI
 
@@ -17,12 +19,12 @@
 
 ### Step 2: Configure Open WebUI
 1. Open Open WebUI settings
-2. Navigate to: Admin Panel → Settings → Web Search
+2. Navigate to: **Admin Panel → Settings → Web Search**
 3. Set SearXNG URL: `http://localhost:8080`
 4. Save settings
 
 ### Step 3: Use Web Search
-Enable web search toggle in any chat conversation.
+Enable web search toggle in any chat conversation. Both `GET /search` and `POST /search` are supported seamlessly.
 
 ---
 
@@ -30,7 +32,7 @@ Enable web search toggle in any chat conversation.
 
 ### Configuration
 1. Open LM Studio
-2. Go to: Developer → Tools
+2. Go to: **Developer → Tools**
 3. Add new tool: Web Search
 4. Configure endpoint: `http://localhost:8080/search`
 5. Parameters:
@@ -81,20 +83,16 @@ import requests
 
 def search(query: str, **params) -> dict:
     """Search using BeamXNG gateway"""
-    params['q'] = query
-    params.setdefault('format', 'json')
-    
-    response = requests.get(
-        "http://localhost:8080/search",
-        params=params
-    )
+    params["q"] = query
+    params.setdefault("format", "json")
+
+    response = requests.get("http://localhost:8080/search", params=params, timeout=30)
     response.raise_for_status()
     return response.json()
 
-# Example usage
 results = search("rust programming", categories="general,it")
-for result in results.get('results', []):
-    print(f"{result['title']}: {result['url']}")
+for result in results.get("results", []):
+    print(f"{result.get('title')}: {result.get('url')}")
 ```
 
 ### Async Search
@@ -104,17 +102,14 @@ import asyncio
 
 async def async_search(query: str, **params) -> dict:
     """Async search using BeamXNG"""
-    params['q'] = query
-    params.setdefault('format', 'json')
-    
+    params["q"] = query
+    params.setdefault("format", "json")
+
     async with aiohttp.ClientSession() as session:
-        async with session.get(
-            "http://localhost:8080/search",
-            params=params
-        ) as response:
+        async with session.get("http://localhost:8080/search", params=params) as response:
+            response.raise_for_status()
             return await response.json()
 
-# Example usage
 results = asyncio.run(async_search("machine learning"))
 ```
 
@@ -127,18 +122,20 @@ def searxng_search(query: str) -> str:
     """Search wrapper for LangChain"""
     response = requests.get(
         "http://localhost:8080/search",
-        params={"q": query, "format": "json"}
+        params={"q": query, "format": "json"},
+        timeout=30,
     )
-    results = response.json().get('results', [])
-    return "\n".join([
-        f"{r['title']}: {r['content'][:200]}..." 
+    response.raise_for_status()
+    results = response.json().get("results", [])
+    return "\n".join(
+        f"{r.get('title', '')}: {r.get('content', '')[:200]}..."
         for r in results[:5]
-    ])
+    )
 
 search_tool = Tool(
     name="Web Search",
     description="Search the web for current information",
-    func=searxng_search
+    func=searxng_search,
 )
 ```
 
@@ -155,18 +152,17 @@ async function search(query, params = {}) {
     params: {
       q: query,
       format: 'json',
-      ...params
-    }
+      ...params,
+    },
   });
   return response.data;
 }
 
-// Example usage
 search('artificial intelligence news', {
   categories: 'general,science',
-  language: 'en'
-}).then(results => {
-  results.results.forEach(r => {
+  language: 'en',
+}).then((results) => {
+  (results.results || []).forEach((r) => {
     console.log(`${r.title}: ${r.url}`);
   });
 });
@@ -182,11 +178,12 @@ const app = express();
 app.get('/api/search', async (req, res) => {
   try {
     const response = await axios.get('http://localhost:8080/search', {
-      params: req.query
+      params: req.query,
     });
     res.json(response.data);
   } catch (error) {
-    res.status(500).json({ error: 'Search failed' });
+    const status = error.response?.status || 503;
+    res.status(status).json(error.response?.data || { error: 'search_failed' });
   }
 });
 
@@ -197,79 +194,89 @@ app.listen(3000);
 
 ## Curl
 
-### Basic Search
+### Basic Search (`GET` & `POST`)
 ```bash
 curl "http://localhost:8080/search?q=rust+programming&format=json"
+
+# Form-urlencoded POST
+curl -X POST "http://localhost:8080/search" -d "q=rust+programming&format=json&language=en"
 ```
 
-### With Parameters
+### With Extra SearXNG Parameters
 ```bash
-curl "http://localhost:8080/search?q=machine+learning&format=json&categories=science&engines=google,duckduckgo&language=en&time_range=month"
+curl "http://localhost:8080/search?q=machine+learning&format=json&categories=science&engines=google,duckduckgo&language=en&time_range=month&safesearch=1"
 ```
 
-### Pretty Print
+### Non-JSON Formats (`html`, `csv`, `rss`)
+```bash
+curl "http://localhost:8080/search?q=rust&format=csv"
+curl "http://localhost:8080/search?q=rust&format=rss"
+```
+
+### Pretty Print & Extract URLs
 ```bash
 curl -s "http://localhost:8080/search?q=rust&format=json" | jq '.'
-```
-
-### Extract URLs Only
-```bash
 curl -s "http://localhost:8080/search?q=rust&format=json" | jq -r '.results[].url'
 ```
 
-### Health Check
+### Health, Instances & Metrics
 ```bash
 curl "http://localhost:8080/health" | jq '.'
-```
-
-### List Instances
-```bash
 curl "http://localhost:8080/instances" | jq '.'
+curl "http://localhost:8080/metrics"
 ```
 
 ---
 
 ## Advanced Usage
 
-### Load Balancing Test
+### Load Balancing Strategies
 ```bash
-# Test different strategies
-BEAMXNG_STRATEGY=roundrobin ./beamxng &
-BEAMXNG_STRATEGY=latency ./beamxng -p 8081 &
-BEAMXNG_STRATEGY=random ./beamxng -p 8082 &
+BEAMXNG_STRATEGY=roundrobin BEAMXNG_PORT=8080 ./beamxng &
+BEAMXNG_STRATEGY=latency BEAMXNG_PORT=8081 ./beamxng &
+BEAMXNG_STRATEGY=random BEAMXNG_PORT=8082 ./beamxng &
 ```
 
-### Custom Port
+### Custom / Private SearXNG Instances
 ```bash
-BEAMXNG_PORT=3000 ./beamxng
+# Private instances only (disables public searx.space discovery)
+BEAMXNG_INSTANCES="http://127.0.0.1:8888,https://searx.example.com" ./beamxng
+
+# Hybrid: private instances + public searx.space fallback
+BEAMXNG_INSTANCES="http://127.0.0.1:8888" BEAMXNG_DISCOVER_PUBLIC=true ./beamxng
 ```
 
-### Listen on All Interfaces
+### Speculative Hedging & Cache Control
 ```bash
-BEAMXNG_ADDR=0.0.0.0 ./beamxng
+# Fire a backup search on a second instance if the primary takes > 800ms
+BEAMXNG_HEDGE_DELAY_MS=800 ./beamxng
+
+# Disable response caching globally
+BEAMXNG_CACHE_TTL_SECS=0 ./beamxng
+
+# Bypass cache for a single request
+curl -H "Cache-Control: no-cache" "http://localhost:8080/search?q=live+news&format=json"
+```
+
+### Custom Port, Interface & CORS
+```bash
+BEAMXNG_ADDR=0.0.0.0 BEAMXNG_PORT=3000 BEAMXNG_CORS_ORIGIN="http://localhost:3000" ./beamxng
 ```
 
 ---
 
 ## Troubleshooting
 
-### Check if BeamXNG is Running
 ```bash
-curl http://localhost:8080/health
-```
+# Check gateway health
+curl -i http://localhost:8080/health
 
-### View Available Instances
-```bash
-curl http://localhost:8080/instances | jq 'length'
-```
+# Count healthy instances
+curl -s http://localhost:8080/instances | jq 'length'
 
-### Test Search
-```bash
-curl -s "http://localhost:8080/search?q=test&format=json" | jq '.results | length'
-```
+# Inspect cache & retry metrics
+curl -s http://localhost:8080/metrics
 
-### Check Logs
-BeamXNG outputs logs to stdout. Run with debug logging:
-```bash
-RUST_LOG=debug ./beamxng
+# Enable debug logging
+RUST_LOG=beamxng=debug ./beamxng
 ```

@@ -1,160 +1,56 @@
 # BeamXNG Benchmarks
 
-This directory contains benchmark scripts to test BeamXNG performance.
+This directory contains portable Linux & macOS benchmark scripts to measure BeamXNG's footprint, endpoint throughput, and upstream search latency in your own environment.
 
 ## Quick Benchmark
 
-Fast 30-second performance check:
+Fast ~20-second check:
 
 ```bash
-chmod +x quick-bench.sh
-./quick-bench.sh
+./benchmarks/quick-bench.sh
 ```
 
-Tests:
-- Binary size
-- Memory usage
-- Health endpoint response
-- Search endpoint latency
-- Instance count
+Reports:
+- Release binary size
+- Live process RSS / VSZ / CPU
+- `/health` throughput (`wrk` or `ab -k`)
+- 5 uncached `/search` round-trips (`Cache-Control: no-cache`)
+- Healthy instance count
 
 ## Full Benchmark Suite
 
-Comprehensive performance analysis:
+Comprehensive report saved to `benchmarks/benchmark-results/report_TIMESTAMP.txt`:
 
 ```bash
-chmod +x full-bench.sh
-./full-bench.sh
+./benchmarks/full-bench.sh
 ```
 
-Tests:
-- Binary analysis
-- Memory profiling
-- Load testing (wrk)
-- Concurrent requests (ab)
-- Response time statistics
-- Instance health status
-- System information
+Reports:
+- Binary analysis (`ls`, `file`, `size`)
+- Process memory profile
+- `/health` and `/instances` keep-alive load tests (`wrk` / `ab -k`)
+- 20 uncached `/search` round-trips (`Cache-Control: no-cache`) with min/max/avg stats
+- Top 10 fastest healthy instances and live Prometheus `/metrics` snapshot
+- Host CPU, cores, RAM, and free disk space
 
-Results saved to `benchmark-results/report_TIMESTAMP.txt`
+Override the target URL via `BEAMXNG_URL` (defaults to `http://localhost:8080`):
+
+```bash
+BEAMXNG_URL=http://127.0.0.1:3000 ./benchmarks/quick-bench.sh
+```
 
 ## Prerequisites
 
-### Required
-- BeamXNG running on localhost:8080
-- curl
+- **Required:** Running BeamXNG instance + `curl` + `awk`
+- **Optional:** `ab` (`apache2-utils` / `httpd-tools`), `wrk`, `jq`
 
-### Optional (for full suite)
-- **wrk**: HTTP benchmarking tool
-  ```bash
-  git clone https://github.com/wg/wrk
-  cd wrk && make
-  sudo cp wrk /usr/local/bin/
-  ```
+## Reference Measurements (v0.2.0)
 
-- **Apache Bench (ab)**: Concurrent load testing
-  ```bash
-  sudo apt install apache2-utils  # Debian/Ubuntu
-  sudo dnf install httpd-tools     # Fedora
-  ```
+Measured on Linux x86_64 (12 cores, `rustc 1.96.0`) — see [../BENCHMARKS.md](../BENCHMARKS.md) for the full v0.1.0 vs v0.2.0 comparison and methodology:
 
-- **jq**: JSON parsing
-  ```bash
-  sudo apt install jq
-  ```
-
-## Expected Results
-
-### Quick Bench
-```
-Binary Size: ~5.1 MB
-Memory: ~8 MB RSS
-Health Latency: <5ms
-Search Latency: 200-500ms
-Instances: 80-100+
-```
-
-### Full Bench
-```
-Throughput: 10,000+ req/s (health)
-Throughput: 300+ req/s (search)
-Concurrent: 500+ users
-CPU: <1% idle, <15% under load
-```
-
-## Custom Benchmarks
-
-### Manual Testing
-
-```bash
-# Quick response test
-time curl -s "http://localhost:8080/search?q=test&format=json" > /dev/null
-
-# Load test with wrk
-wrk -t4 -c100 -d30s http://localhost:8080/health
-
-# Concurrent with ab
-ab -n 10000 -c 100 http://localhost:8080/health
-```
-
-### Memory Monitoring
-
-```bash
-# Watch memory usage
-watch -n 1 'ps aux | grep beamxng'
-
-# Detailed memory profile
-valgrind --tool=massif ./target/release/beamxng
-```
-
-### CPU Profiling
-
-```bash
-# Monitor CPU
-top -p $(pgrep beamxng)
-
-# Profile with perf
-perf record -g ./target/release/beamxng
-perf report
-```
-
-## Benchmark Comparison
-
-See `../BENCHMARKS.md` for:
-- Detailed performance data
-- Comparison with alternatives
-- Real-world scenarios
-- Optimization analysis
-- Historical benchmarks
-
-## Troubleshooting
-
-### "BeamXNG not running"
-```bash
-# Start BeamXNG first
-cd .. && cargo build --release
-./target/release/beamxng
-```
-
-### "wrk: command not found"
-```bash
-# Install wrk
-git clone https://github.com/wg/wrk
-cd wrk && make
-```
-
-### "Permission denied"
-```bash
-# Make scripts executable
-chmod +x *.sh
-```
-
-## Contributing Benchmarks
-
-Have a useful benchmark? Add it and submit a PR!
-
-Guidelines:
-- Clear documentation
-- Reproducible results
-- Minimal dependencies
-- Cross-platform when possible
+- **Binary Size:** ~3.6 MiB (stripped, fat LTO)
+- **Idle Memory:** ~5.3 MB RSS (custom instances) / ~7.9 MB RSS (public discovery)
+- **`/health` (keep-alive):** ~66k req/s (1 client `ab -k`) · ~184k req/s (6× parallel `ab -k`)
+- **`/instances` (keep-alive):** ~61k req/s (1 client `ab -k`) · ~189k req/s (6× parallel `ab -k`)
+- **`/search` cached HIT:** ~66k req/s (1 client `ab -k`) · ~164k req/s (6× parallel `ab -k`)
+- **`/search` uncached:** 200–600 ms typical (dominated by the selected public SearXNG instance)

@@ -12,7 +12,7 @@ Be respectful, inclusive, and constructive. We're building something awesome tog
 2. Clone your fork: `git clone https://github.com/xonoxitron/beamxng.git`
 3. Create a branch: `git checkout -b feature/amazing-feature`
 4. Make your changes
-5. Test thoroughly
+5. Verify formatting, lints, and tests pass
 6. Commit: `git commit -m 'Add amazing feature'`
 7. Push: `git push origin feature/amazing-feature`
 8. Open a Pull Request
@@ -23,29 +23,22 @@ Be respectful, inclusive, and constructive. We're building something awesome tog
 - Latest stable Rust (install from https://rustup.rs)
 - Git
 
-### Build
+### Common Commands
 ```bash
+# Build & run
 cargo build
-```
-
-### Run in Development
-```bash
 cargo run
-```
 
-### Run Tests
-```bash
+# Run all unit & integration tests
 cargo test
-```
+cargo test --release
 
-### Format Code
-```bash
-cargo fmt
-```
+# Format check (matches CI)
+cargo fmt --all
+cargo fmt --all -- --check
 
-### Lint
-```bash
-cargo clippy
+# Strict Clippy lint (matches CI)
+cargo clippy --all-targets --all-features -- -D warnings
 ```
 
 ## Project Structure
@@ -53,119 +46,66 @@ cargo clippy
 ```
 beamxng/
 ├── src/
-│   ├── main.rs          # Entry point and server setup
-│   ├── config.rs        # Configuration management
-│   ├── instance.rs      # Instance discovery and health checking
-│   └── proxy.rs         # Request proxying logic
-├── Cargo.toml           # Dependencies
+│   ├── main.rs          # Entry point, Tokio runtime & background loops
+│   ├── lib.rs           # Shared HTTP client, TcpSocket & raw Hyper 1.x server
+│   ├── config.rs        # Environment configuration & validation
+│   ├── dns.rs           # Caching DNS resolver & SSRF IP filter
+│   ├── instance.rs      # Lock-free instance pool, Peak-EWMA/P2C & health checks
+│   ├── cache.rs         # 64-shard TTL response cache & singleflight coalescing
+│   └── proxy.rs         # Request handlers, failover, hedging & /metrics
+├── tests/
+│   └── integration.rs   # End-to-end integration tests against mock HTTP servers
+├── Cargo.toml           # Dependencies & release profile
 └── README.md
 ```
 
 ## Coding Standards
 
 ### Rust Style
-- Follow standard Rust naming conventions
-- Use `rustfmt` for formatting
-- Address all `clippy` warnings
-- Add documentation comments for public APIs
+- Follow standard Rust idioms and `rustfmt` formatting
+- Keep `cargo clippy --all-targets --all-features -- -D warnings` 100% clean
+- Add unit and/or integration tests for every new feature or bug fix
 
-### Performance Goals
-- Binary size: <10MB
-- Memory usage: <20MB under load
-- Response time: <500ms average
-
-### Code Quality
-- Write clear, maintainable code
-- Add comments for complex logic
-- Keep functions focused and small
-- Use descriptive variable names
+### Performance & Footprint Goals
+- Release binary size: < 5 MiB (currently ~3.6 MiB)
+- Idle RSS: < 10 MB (currently ~5.3–7.9 MB)
+- Zero locks or unbounded allocations on hot paths
 
 ## Testing
 
-### Unit Tests
-```rust
-#[cfg(test)]
-mod tests {
-    use super::*;
+Unit tests live alongside each module in `src/*.rs`, and end-to-end HTTP integration tests live in [tests/integration.rs](tests/integration.rs) (spinning up real local mock SearXNG servers on ephemeral loopback ports).
 
-    #[test]
-    fn test_feature() {
-        // Test implementation
-    }
-}
-```
-
-### Integration Tests
 ```bash
-# Start BeamXNG
-cargo run &
-
-# Test endpoints
-curl http://localhost:8080/health
-curl "http://localhost:8080/search?q=test&format=json"
+# Run full suite in release mode
+cargo test --release
 ```
 
-## Feature Requests
+## Roadmap & Ideas
 
-Have an idea? Open an issue with:
-- Clear description
-- Use case
-- Expected behavior
-- Why it's valuable
+### Completed in v0.2.0
+- [x] Cross-platform CI testing (Linux, macOS, Windows)
+- [x] Peak-EWMA + P2C instance scoring & circuit breaker
+- [x] Per-instance rate-limit (`429` `Retry-After`) & bot-challenge backoff
+- [x] 64-shard TTL response caching & singleflight request coalescing
+- [x] Speculative request hedging
+- [x] Custom / private instance list (`BEAMXNG_INSTANCES`)
+- [x] Graceful `SIGINT`/`SIGTERM` shutdown & connection draining
+- [x] Prometheus `/metrics` endpoint
+- [x] Portable benchmark scripts & measured multi-core benchmarks
 
-## Bug Reports
-
-Found a bug? Open an issue with:
-- Description of the problem
-- Steps to reproduce
-- Expected vs actual behavior
-- Environment (OS, Rust version)
-- Logs if applicable
-
-## Pull Request Process
-
-1. Update README.md if needed
-2. Update EXAMPLES.md for new features
-3. Ensure all tests pass
-4. Update CHANGELOG.md
-5. Request review
-
-## Areas for Contribution
-
-### High Priority
-- [ ] Windows binary testing
-- [ ] macOS binary testing
-- [ ] Additional load balancing strategies
-- [ ] Metrics and monitoring
-- [ ] Rate limiting per instance
-
-### Medium Priority
-- [ ] Configuration file support
-- [ ] Instance caching improvements
-- [ ] Graceful shutdown
-- [ ] Better error messages
-- [ ] Performance benchmarks
-
-### Low Priority
-- [ ] Web UI for monitoring
-- [ ] Instance scoring algorithm
-- [ ] Custom instance list support
-- [ ] Prometheus metrics export
+### Future Ideas
+- [ ] Optional TOML/YAML configuration file support
+- [ ] Optional lightweight monitoring web UI
+- [ ] Per-client rate limiting middleware
+- [ ] OpenTelemetry tracing export (feature-gated)
 
 ## Release Process
 
-1. Update version in Cargo.toml
-2. Update CHANGELOG.md
-3. Create git tag: `git tag -a v0.1.0 -m "Release 0.1.0"`
-4. Push tag: `git push origin v0.1.0`
-5. GitHub Actions builds binaries
-6. Create GitHub release
-
-## Community
-
-- GitHub Issues: Bug reports and feature requests
-- GitHub Discussions: Questions and ideas
-- Pull Requests: Code contributions
+1. Bump `version` in `Cargo.toml`
+2. Update `CHANGELOG.md` and docs
+3. Verify `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`, and `cargo test --release`
+4. Create git tag matching `Cargo.toml` version: `git tag -a v0.2.0 -m "Release v0.2.0"`
+5. Push branch and tag (`git push origin main --tags`) — `.github/workflows/release.yml` verifies tag/version parity, runs tests, builds release archives, generates `SHA256SUMS.txt`, and publishes the GitHub release
 
 ## License
 

@@ -1,6 +1,6 @@
 [package]
 name = "beamxng"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 authors = ["xonoxitron"]
 description = "🛸 Ultra-lightweight Rust gateway for SearXNG public instances"
@@ -11,16 +11,24 @@ keywords = ["searxng", "mcp", "llm", "search", "proxy"]
 categories = ["web-programming", "network-programming"]
 
 [dependencies]
-tokio = { version = "1", features = ["full"] }
-axum = "0.8"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal"] }
+hyper = { version = "1", default-features = false, features = ["server", "http1"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
+http = "1"
+http-body-util = "0.1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2", "gzip"] }
+url = "2"
 serde = { version = "1", features = ["derive"] }
-tower-http = { version = "0.6", features = ["cors"] }
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+serde_json = "1"
+tracing = { version = "0.1", default-features = false, features = ["std", "release_max_level_debug"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "ansi"] }
 anyhow = "1"
-rand = "0.9"
-urlencoding = "2"
+arc-swap = "1"
+bytes = "1"
+itoa = "1"
+
+[dev-dependencies]
+futures-core = "0.3"
 
 [profile.release]
 opt-level = 3
