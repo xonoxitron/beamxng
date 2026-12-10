@@ -27,13 +27,13 @@ fn process_seed() -> u64 {
 #[inline]
 fn mix_bytes(mut h: u64, bytes: &[u8]) -> u64 {
     h ^= (bytes.len() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    let mut chunks = bytes.chunks_exact(8);
-    for chunk in &mut chunks {
-        let v = u64::from_ne_bytes(chunk.try_into().unwrap());
+    let (chunks, remainder) = bytes.as_chunks::<8>();
+    for chunk in chunks {
+        let v = u64::from_ne_bytes(*chunk);
         h = (h ^ v).wrapping_mul(0xBF58_476D_1CE4_E5B9);
         h = h.rotate_left(27);
     }
-    for &b in chunks.remainder() {
+    for &b in remainder {
         h = (h ^ b as u64).wrapping_mul(0x94D0_49BB_1331_11EB);
     }
     h
