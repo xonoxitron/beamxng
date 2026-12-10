@@ -387,21 +387,24 @@ impl InstanceEntry {
     /// Updates EWMA latency (alpha = 0.3) and returns `true` if displayed `ms` changed.
     fn update_ewma(&self, elapsed: Duration) -> bool {
         let sample_us = (elapsed.as_micros().clamp(1, u32::MAX as u128)) as u32;
-        let mut ms_changed = false;
-        let _ =
-            self.hot
-                .ewma_latency_us
-                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |old| {
-                    let updated = if old == 0 {
-                        sample_us
-                    } else {
-                        let v = ((old as u64) * 7 + (sample_us as u64) * 3) / 10;
-                        v.clamp(1, u32::MAX as u64) as u32
-                    };
-                    ms_changed = (old == 0) || (old / 1_000 != updated / 1_000);
-                    Some(updated)
-                });
-        ms_changed
+        let mut old = self.hot.ewma_latency_us.load(Ordering::Relaxed);
+        loop {
+            let updated = if old == 0 {
+                sample_us
+            } else {
+                let v = ((old as u64) * 7 + (sample_us as u64) * 3) / 10;
+                v.clamp(1, u32::MAX as u64) as u32
+            };
+            match self.hot.ewma_latency_us.compare_exchange_weak(
+                old,
+                updated,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => return (old == 0) || (old / 1_000 != updated / 1_000),
+                Err(actual) => old = actual,
+            }
+        }
     }
 
     /// Records a successful response. Returns `(health_flipped, ms_changed)`.
